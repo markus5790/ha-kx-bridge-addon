@@ -18,5 +18,5 @@ options:
   branch: "main"
   printer_ip: ""
 schema:
-  branch: list(main|nightly|testing)?
+  branch: list(master|nightly|testing)?
   printer_ip: str?
