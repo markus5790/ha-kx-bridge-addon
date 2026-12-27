@@ -3,7 +3,7 @@ set -e
 
 CONFIG_PATH="/data/options.json"
 BRANCH=$(jq --raw-output '.branch // "master"' "$CONFIG_PATH")
-PRINTER_IP=$(jq --raw-output '.printer_ip // ""' "$CONFIG_PATH")
+PRINTER_IP=$(jq --raw-output '.printer_ip // "192.168.5.154"' "$CONFIG_PATH")
 
 cd /app
 
@@ -20,17 +20,15 @@ if [ -n "$BRANCH" ] && [ "$CURRENT_BRANCH" != "$BRANCH" ]; then
     fi
 fi
 
-# Persistente config.ini verknüpfen, damit Updates sie nicht überschreiben
+# Persistente config.ini abrufen und sichern, falls leer oder nicht vorhanden
 if [ ! -s /data/config.ini ]; then
     if [ -n "$PRINTER_IP" ]; then
         echo "Rufe Anmeldedaten von Drucker $PRINTER_IP ab..."
         python fetch_credentials.py --ip "$PRINTER_IP" --write-config
-        if [ -f /config/config.ini ]; then
-            mv /config/config.ini /data/config.ini
-        elif [ -f config.ini ]; then
-            mv config.ini /data/config.ini
-        elif [ -L /config/config.ini ]; then
-            rm -f /config/config.ini
+        if [ -f /config/config.ini ] && [ ! -L /config/config.ini ]; then
+            cp /config/config.ini /data/config.ini
+        elif [ -f config.ini ] && [ ! -L config.ini ]; then
+            cp config.ini /data/config.ini
         fi
     else
         echo "WARNUNG: Keine config.ini gefunden und keine printer_ip in den Add-on Optionen gesetzt!"
@@ -38,7 +36,10 @@ if [ ! -s /data/config.ini ]; then
     fi
 fi
 
+# Beide möglichen Pfade auf die persistente Datei verlinken
+mkdir -p /config
 ln -sf /data/config.ini /app/config.ini
+ln -sf /data/config.ini /config/config.ini
 
 echo "Starte KX-Bridge auf Port 7125..."
 exec python kobrax_moonraker_bridge.py
