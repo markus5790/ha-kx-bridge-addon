@@ -19,4 +19,4 @@ options:
   printer_ip: ""
 schema:
   branch: list(master|nightly|testing)?
-  printer_ip: str?
+  printer_ip: 192.168.5.154
