@@ -8,13 +8,16 @@ PRINTER_IP=$(jq --raw-output '.printer_ip // ""' "$CONFIG_PATH")
 cd /app
 
 # Falls ein anderer Branch gewählt wurde, kurz umschalten
-CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
-if [ "$CURRENT_BRANCH" != "$BRANCH" ]; then
-    echo "Wechsle auf Branch: $BRANCH"
-    git fetch --depth 1 origin "$BRANCH"
-    git checkout -f "$BRANCH"
-    git reset --hard "origin/$BRANCH"
-    pip install --no-cache-dir -r requirements.txt
+CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
+if [ -n "$BRANCH" ] && [ "$CURRENT_BRANCH" != "$BRANCH" ]; then
+    if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+        echo "Wechsle auf Branch: $BRANCH"
+        git fetch --depth 1 origin "refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
+        git checkout -f -B "$BRANCH" "origin/${BRANCH}"
+        pip install --no-cache-dir -r requirements.txt
+    else
+        echo "WARNUNG: Branch '$BRANCH' existiert im Gitea-Repo nicht. Verwende vorhandenen Stand ($CURRENT_BRANCH)."
+    fi
 fi
 
 # Persistente config.ini verknüpfen, damit Updates sie nicht überschreiben
