@@ -14,16 +14,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check latest Gitea release
+      - name: Check latest Gitea release (including rc/prereleases)
         id: check
         run: |
-          LATEST=$(curl -fsSL "https://gitea.it-drui.de/api/v1/repos/viewit/KX-Bridge-Release/releases/latest" | jq -r '.tag_name // empty')
-          CLEAN_VERSION="${LATEST#v}"
-          CURRENT_VERSION=$(grep '^version:' kx-bridge/config.yaml | awk '{print $2}' | tr -d '"')
+          RELEASES_JSON=$(curl -fsSL "https://gitea.it-drui.de/api/v1/repos/viewit/KX-Bridge-Release/releases?limit=10")
+          LATEST=$(printf '%s' "$RELEASES_JSON" | jq -r '[.[] | select(.draft == false)][0].tag_name // empty')
 
-          echo "Aktuell: $CURRENT_VERSION | Neu: $CLEAN_VERSION"
+          if [ -z "$LATEST" ]; then
+            LATEST=$(curl -fsSL "https://gitea.it-drui.de/api/v1/repos/viewit/KX-Bridge-Release/releases/latest" | jq -r '.tag_name // empty' 2>/dev/null || true)
+          fi
+
+          CLEAN_VERSION="${LATEST#v}"
+          CURRENT_VERSION=$(grep -E '^version:' kx-bridge/config.yaml | head -n1 | sed -E 's/^version:[[:space:]]*"?([^"]+)"?.*/\1/')
+
+          echo "Aktuell: $CURRENT_VERSION | Neu: $CLEAN_VERSION (Tag: $LATEST)"
           if [ -n "$CLEAN_VERSION" ] && [ "$CLEAN_VERSION" != "$CURRENT_VERSION" ]; then
-            sed -i "s/^version: .*/version: \"${CLEAN_VERSION}\"/" kx-bridge/config.yaml
+            sed -i -E "s/^version:[[:space:]]*.*/version: \"${CLEAN_VERSION}\"/" kx-bridge/config.yaml
             echo "updated=true" >> "$GITHUB_OUTPUT"
             echo "version=$CLEAN_VERSION" >> "$GITHUB_OUTPUT"
           else
@@ -35,6 +41,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          git pull --rebase --autostash origin "$(git rev-parse --abbrev-ref HEAD)"
           git add kx-bridge/config.yaml
           git commit -m "chore: bump KX-Bridge to ${{ steps.check.outputs.version }}"
           git push
