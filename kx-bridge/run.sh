@@ -39,3 +39,30 @@ if [ ! -s /data/app/config.ini ] || ! grep -q "$PRINTER_IP" /data/app/config.ini
     python3 /app/fetch_credentials.py --ip "$PRINTER_IP" --write-config || true
     for src in /config/config.ini /app/config.ini /app/config/config.ini /data/app/config.ini; do
         if [ -s "$src" ] && grep -q "$PRINTER_IP" "$src"; then
+            cp "$src" /data/app/config.ini
+            break
+        fi
+    done
+fi
+
+# 4. config.ini in alle erwarteten Zielpfade kopieren
+if [ -s /data/app/config.ini ]; then
+    cp /data/app/config.ini /config/config.ini
+    cp /data/app/config.ini /app/config.ini
+    cp /data/app/config.ini /app/config/config.ini
+    echo "[INFO] config.ini gespiegelt ($(wc -c < /data/app/config.ini) Bytes)."
+fi
+
+BRIDGE_HOST_IP=$(jq --raw-output '.bridge_host_ip // ""' "$CONFIG_PATH" 2>/dev/null || echo "")
+if [ -n "$BRIDGE_HOST_IP" ]; then
+    export BRIDGE_HOST_IP
+    echo "[INFO] Bridge-Host-Adresse: $BRIDGE_HOST_IP"
+fi
+
+# 5. Startschleife
+while true; do
+    echo "[INFO] Starte KX-Bridge aus /data/app (Release: ${LATEST_TAG:-$CURRENT_REF})..."
+    python3 /app/kobrax_moonraker_bridge.py
+    echo "[INFO] KX-Bridge beendet. Neustart in 2 Sekunden..."
+    sleep 2
+done
