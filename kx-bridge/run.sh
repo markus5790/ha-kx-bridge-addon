@@ -3,7 +3,10 @@ set -e
 
 CONFIG_PATH="/data/options.json"
 BRANCH=$(jq --raw-output '.branch // "master"' "$CONFIG_PATH")
-PRINTER_IP=$(jq --raw-output '.printer_ip // "192.168.5.154"' "$CONFIG_PATH")
+[ -z "$BRANCH" ] && BRANCH="master"
+
+PRINTER_IP=$(jq --raw-output '.printer_ip // ""' "$CONFIG_PATH")
+[ -z "$PRINTER_IP" ] && PRINTER_IP="192.168.5.154"
 
 cd /app
 
