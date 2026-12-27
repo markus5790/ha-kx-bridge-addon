@@ -4,7 +4,7 @@ set -e
 echo "[INFO] Starte KX-Bridge Add-on..."
 
 CONFIG_PATH="/data/options.json"
-PRINTER_IP=$(jq --raw-output '.printer_ip // ""' "$CONFIG_PATH")
+PRINTER_IP=$(jq --raw-output '.printer_ip // ""' "$CONFIG_PATH" 2>/dev/null || echo "")
 [ -z "$PRINTER_IP" ] && PRINTER_IP="192.168.5.154"
 
 REPO_API="https://gitea.it-drui.de/api/v1/repos/viewit/KX-Bridge-Release/releases/latest"
@@ -22,63 +22,43 @@ if [ -n "$LATEST_TAG" ] && [ "$CURRENT_REF" != "$LATEST_TAG" ]; then
 elif [ -n "$LATEST_TAG" ]; then
     echo "[INFO] Aktueller Stand ist bereits Release $LATEST_TAG."
 else
-    echo "[WARN] Konnte kein Release über die Gitea-API ermitteln. Verwende vorhandenen Stand ($CURRENT_REF)."
+    echo "[WARN] Kein Release über Gitea-API ermittelt, nutze Stand: $CURRENT_REF"
 fi
 
-# 2. Persistenten Datenordner /data/app vorbereiten
-mkdir -p /data/app /config
+# 2. Arbeitsordner und Config-Pfade vorbereiten
+mkdir -p /data/app /config /app/config
 cd /data/app
 
-# Falls Zertifikate im Container-Image existieren, kopieren
 if [ -d /app/certs ]; then
     cp -rn /app/certs/* /data/app/ 2>/dev/null || true
 fi
 
-# 3. Vorhandene config.ini aus /config oder /app übernehmen, sonst neu abrufen
-if [ ! -s /data/app/config.ini ]; then
-    if [ -s /config/config.ini ]; then
-        cp /config/config.ini /data/app/config.ini
-    elif [ -s /app/config.ini ]; then
-        cp /app/config.ini /data/app/config.ini
-    elif [ -n "$PRINTER_IP" ]; then
-        echo "[INFO] Rufe Anmeldedaten von Drucker $PRINTER_IP ab..."
-        python3 /app/fetch_credentials.py --ip "$PRINTER_IP" --write-config || true
-        if [ -s /config/config.ini ]; then
-            cp /config/config.ini /data/app/config.ini
-        elif [ -s /data/app/config.ini ]; then
-            :
-        elif [ -s /app/config.ini ]; then
-            cp /app/config.ini /data/app/config.ini
-        fi
-    fi
-fi
-
-# Falls eine vorhandene config.ini keinen Host enthält, neu abrufen
-if [ -s /data/app/config.ini ] && ! grep -q "192\.168\." /data/app/config.ini && [ -n "$PRINTER_IP" ]; then
-    echo "[WARN] Keine Drucker-IP in config.ini gefunden – rufe Credentials für $PRINTER_IP erneut ab..."
+# 3. Credentials abrufen, falls noch keine gültige config.ini mit Drucker-IP vorliegt
+if [ ! -s /data/app/config.ini ] || ! grep -q "$PRINTER_IP" /data/app/config.ini; then
+    echo "[INFO] Rufe Anmeldedaten von Drucker $PRINTER_IP ab..."
     python3 /app/fetch_credentials.py --ip "$PRINTER_IP" --write-config || true
-    if [ -s /config/config.ini ]; then
-        cp /config/config.ini /data/app/config.ini
-    fi
+    for src in /config/config.ini /app/config.ini /app/config/config.ini /data/app/config.ini; do
+        if [ -s "$src" ] && grep -q "$PRINTER_IP" "$src"; then
+            cp "$src" /data/app/config.ini
+            break
+        fi
+    done
 fi
 
-# config.ini in die bekannten Zielordner spiegeln (ohne Symlink-Konflikte)
+# 4. config.ini in alle erwarteten Zielpfade kopieren
 if [ -s /data/app/config.ini ]; then
-    cp /data/app/config.ini /app/config.ini
     cp /data/app/config.ini /config/config.ini
-    echo "[INFO] config.ini synchronisiert ($(wc -c < /data/app/config.ini) Bytes)."
-else
-    echo "[WARN] Keine gültige config.ini vorhanden."
+    cp /data/app/config.ini /app/config.ini
+    cp /data/app/config.ini /app/config/config.ini
+    echo "[INFO] config.ini gespiegelt ($(wc -c < /data/app/config.ini) Bytes)."
 fi
 
-# IP des Docker-Hosts ermitteln, damit OrcaSlicer die richtige Adresse anzeigt
 export BRIDGE_HOST_IP=$(ip route show default | awk '/default/ {print $3}' 2>/dev/null || true)
 
-# 4. Endlosschleife im Arbeitsverzeichnis /data/app
+# 5. Startschleife
 while true; do
     echo "[INFO] Starte KX-Bridge aus /data/app (Release: ${LATEST_TAG:-$CURRENT_REF})..."
     python3 /app/kobrax_moonraker_bridge.py
-
-    echo "[INFO] KX-Bridge wurde beendet/neugestartet. Warte 2 Sekunden vor Neustart..."
+    echo "[INFO] KX-Bridge beendet. Neustart in 2 Sekunden..."
     sleep 2
 done
