@@ -41,8 +41,10 @@ fi
 
 # Beide möglichen Pfade auf die persistente Datei verlinken
 mkdir -p /config
-ln -sf /data/config.ini /app/config.ini
-ln -sf /data/config.ini /config/config.ini
+rm -f /app/config.ini /config/config.ini
+ln -s /data/config.ini /app/config.ini
+ln -s /data/config.ini /config/config.ini
 
+echo "Verwende config.ini unter /data/config.ini (Größe: $(wc -c < /data/config.ini) Bytes)"
 echo "Starte KX-Bridge auf Port 7125..."
 exec python kobrax_moonraker_bridge.py
