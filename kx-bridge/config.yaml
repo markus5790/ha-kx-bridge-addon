@@ -18,5 +18,7 @@ ports_description:
   7125/tcp: "Moonraker / Web-UI Port für OrcaSlicer"
 options:
   printer_ip: "192.168.5.154"
+  bridge_host_ip: "192.168.5.209"
 schema:
   printer_ip: str?
+  bridge_host_ip: str?
