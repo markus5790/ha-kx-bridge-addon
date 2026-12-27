@@ -1,3 +1,0 @@
-build_from:
-  amd64: "gitea.it-drui.de/viewit/kx-bridge:nightly"
-  aarch64: "gitea.it-drui.de/viewit/kx-bridge:nightly"
