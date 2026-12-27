@@ -2,7 +2,7 @@ name: Check Gitea for Updates
 
 on:
   schedule:
-    - cron: '0 4 * * *' # Täglich um 04:00 Uhr UTC
+    - cron: '0 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -12,26 +12,18 @@ jobs:
   update:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
 
-      - name: Check latest Gitea release/commit
+      - name: Check latest Gitea release
         id: check
         run: |
-          # Prüft den neuesten Tag/Release über die Gitea API
-          LATEST=$(curl -s "https://gitea.it-drui.de/api/v1/repos/viewit/KX-Bridge-Release/releases/latest" | jq -r '.tag_name // empty')
-          
-          # Fallback auf Commit-Hash, falls kein Release-Tag existiert
-          if [ -z "$LATEST" ]; then
-            LATEST=$(curl -s "https://gitea.it-drui.de/api/v1/repos/viewit/KX-Bridge-Release/commits?limit=1" | jq -r '.[0].sha[0:7]')
-          fi
-
-          # Führendes 'v' entfernen, falls vorhanden
+          LATEST=$(curl -fsSL "https://gitea.it-drui.de/api/v1/repos/viewit/KX-Bridge-Release/releases/latest" | jq -r '.tag_name // empty')
           CLEAN_VERSION="${LATEST#v}"
           CURRENT_VERSION=$(grep '^version:' kx-bridge/config.yaml | awk '{print $2}' | tr -d '"')
 
           echo "Aktuell: $CURRENT_VERSION | Neu: $CLEAN_VERSION"
-          if [ "$CLEAN_VERSION" != "$CURRENT_VERSION" ] && [ -n "$CLEAN_VERSION" ]; then
-            sed -i "s/^version: .*/version: \"$CLEAN_VERSION\"/" kx-bridge/config.yaml
+          if [ -n "$CLEAN_VERSION" ] && [ "$CLEAN_VERSION" != "$CURRENT_VERSION" ]; then
+            sed -i "s/^version: .*/version: \"${CLEAN_VERSION}\"/" kx-bridge/config.yaml
             echo "updated=true" >> "$GITHUB_OUTPUT"
             echo "version=$CLEAN_VERSION" >> "$GITHUB_OUTPUT"
           else
