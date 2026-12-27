@@ -1,50 +1,39 @@
 #!/bin/sh
-set -e
 
-CONFIG_PATH="/data/options.json"
-BRANCH=$(jq --raw-output '.branch // "master"' "$CONFIG_PATH")
-[ -z "$BRANCH" ] && BRANCH="master"
+echo "[INFO] Starte KX-Bridge Add-on..."
 
-PRINTER_IP=$(jq --raw-output '.printer_ip // ""' "$CONFIG_PATH")
-[ -z "$PRINTER_IP" ] && PRINTER_IP="192.168.5.154"
+# Persistenten Datenordner sicherstellen
+mkdir -p /data/app
+cd /data/app
 
-cd /app
-
-# Branch sicher aus Gitea laden (funktioniert auch bei --depth 1 Shallow-Clones)
-CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
-if [ -n "$BRANCH" ] && [ "$CURRENT_BRANCH" != "$BRANCH" ]; then
-    if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
-        echo "Wechsle auf Branch: $BRANCH"
-        git fetch --depth 1 origin "refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
-        git checkout -f -B "$BRANCH" "origin/${BRANCH}"
-        pip install --no-cache-dir --root-user-action=ignore --disable-pip-version-check -r requirements.txt
-    else
-        echo "WARNUNG: Branch '$BRANCH' existiert im Gitea-Repo nicht. Verwende vorhandenen Stand ($CURRENT_BRANCH)."
-    fi
+# Falls Zertifikate im Container-Image existieren, kopieren
+if [ -d /app/certs ]; then
+    cp -rn /app/certs/* /data/app/ 2>/dev/null || true
 fi
 
-# Persistente config.ini abrufen und sichern, falls leer oder nicht vorhanden
-if [ ! -s /data/config.ini ]; then
-    if [ -n "$PRINTER_IP" ]; then
-        echo "Rufe Anmeldedaten von Drucker $PRINTER_IP ab..."
-        python fetch_credentials.py --ip "$PRINTER_IP" --write-config
-        if [ -f /config/config.ini ] && [ ! -L /config/config.ini ]; then
-            cp /config/config.ini /data/config.ini
-        elif [ -f config.ini ] && [ ! -L config.ini ]; then
-            cp config.ini /data/config.ini
-        fi
+# IP des Docker-Hosts ermitteln, damit OrcaSlicer die richtige Adresse anzeigt
+export BRIDGE_HOST_IP=$(ip route show default | awk '/default/ {print $3}' 2>/dev/null)
+
+# Endlosschleife: Falls die Bridge wegen Konfigurationsänderungen oder Neustart-Befehl beendet wird,
+# startet sie innerhalb des Containers direkt neu, ohne dass das Add-on abstürzt.
+while true; do
+    if command -v kx-bridge >/dev/null 2>&1; then
+        echo "[INFO] Starte 'kx-bridge'..."
+        kx-bridge
+    elif [ -f /app/kobrax_moonraker_bridge.py ]; then
+        echo "[INFO] Starte 'kobrax_moonraker_bridge.py'..."
+        python3 /app/kobrax_moonraker_bridge.py
+    elif [ -f /app/kx-bridge ]; then
+        echo "[INFO] Starte /app/kx-bridge..."
+        /app/kx-bridge
+    elif [ -f /app/main.py ]; then
+        echo "[INFO] Starte main.py..."
+        python3 /app/main.py
     else
-        echo "WARNUNG: Keine config.ini gefunden und keine printer_ip in den Add-on Optionen gesetzt!"
-        touch /data/config.ini
+        echo "[INFO] Starte Python-Modul..."
+        python3 -m kobrax_moonraker_bridge
     fi
-fi
 
-# Beide möglichen Pfade auf die persistente Datei verlinken
-mkdir -p /config
-rm -f /app/config.ini /config/config.ini
-ln -s /data/config.ini /app/config.ini
-ln -s /data/config.ini /config/config.ini
-
-echo "Verwende config.ini unter /data/config.ini (Größe: $(wc -c < /data/config.ini) Bytes)"
-echo "Starte KX-Bridge auf Port 7125..."
-exec python kobrax_moonraker_bridge.py
+    echo "[INFO] KX-Bridge wurde beendet/neugestartet. Warte 2 Sekunden vor Neustart..."
+    sleep 2
+done
