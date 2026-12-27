@@ -2,7 +2,7 @@
 set -e
 
 CONFIG_PATH="/data/options.json"
-BRANCH=$(jq --raw-output '.branch // "main"' "$CONFIG_PATH")
+BRANCH=$(jq --raw-output '.branch // "master"' "$CONFIG_PATH")
 PRINTER_IP=$(jq --raw-output '.printer_ip // ""' "$CONFIG_PATH")
 
 cd /app
