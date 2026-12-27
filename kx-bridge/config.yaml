@@ -1,0 +1,22 @@
+name: "KX-Bridge (Anycubic Kobra X)"
+version: "0.9.26"
+slug: "kx_bridge"
+description: "Moonraker-Bridge und Webinterface zur Steuerung von Anycubic Kobra X Druckern mit OrcaSlicer"
+url: "https://gitea.it-drui.de/viewit/KX-Bridge-Release"
+arch:
+  - amd64
+  - aarch64
+  - armv7
+init: false
+startup: application
+boot: auto
+ports:
+  7125/tcp: 7125
+ports_description:
+  7125/tcp: "Moonraker / Web-UI Port für OrcaSlicer"
+options:
+  branch: "main"
+  printer_ip: ""
+schema:
+  branch: list(main|nightly|testing)?
+  printer_ip: str?
