@@ -26,7 +26,7 @@ else
 fi
 
 # 2. Persistenten Datenordner /data/app vorbereiten
-mkdir -p /data/app
+mkdir -p /data/app /config
 cd /data/app
 
 # Falls Zertifikate im Container-Image existieren, kopieren
@@ -34,15 +34,41 @@ if [ -d /app/certs ]; then
     cp -rn /app/certs/* /data/app/ 2>/dev/null || true
 fi
 
-# 3. config.ini einmalig abrufen, falls noch nicht in /data/app vorhanden oder leer
-if [ ! -s /data/app/config.ini ] && [ -n "$PRINTER_IP" ]; then
-    echo "[INFO] Rufe Anmeldedaten von Drucker $PRINTER_IP ab..."
-    python3 /app/fetch_credentials.py --ip "$PRINTER_IP" --write-config
-    if [ -f /config/config.ini ] && [ ! -s /data/app/config.ini ]; then
+# 3. Vorhandene config.ini aus /config oder /app übernehmen, sonst neu abrufen
+if [ ! -s /data/app/config.ini ]; then
+    if [ -s /config/config.ini ]; then
         cp /config/config.ini /data/app/config.ini
-    elif [ -f /app/config.ini ] && [ ! -s /data/app/config.ini ]; then
+    elif [ -s /app/config.ini ]; then
         cp /app/config.ini /data/app/config.ini
+    elif [ -n "$PRINTER_IP" ]; then
+        echo "[INFO] Rufe Anmeldedaten von Drucker $PRINTER_IP ab..."
+        python3 /app/fetch_credentials.py --ip "$PRINTER_IP" --write-config || true
+        if [ -s /config/config.ini ]; then
+            cp /config/config.ini /data/app/config.ini
+        elif [ -s /data/app/config.ini ]; then
+            :
+        elif [ -s /app/config.ini ]; then
+            cp /app/config.ini /data/app/config.ini
+        fi
     fi
+fi
+
+# Falls eine vorhandene config.ini keinen Host enthält, neu abrufen
+if [ -s /data/app/config.ini ] && ! grep -q "192\.168\." /data/app/config.ini && [ -n "$PRINTER_IP" ]; then
+    echo "[WARN] Keine Drucker-IP in config.ini gefunden – rufe Credentials für $PRINTER_IP erneut ab..."
+    python3 /app/fetch_credentials.py --ip "$PRINTER_IP" --write-config || true
+    if [ -s /config/config.ini ]; then
+        cp /config/config.ini /data/app/config.ini
+    fi
+fi
+
+# config.ini in die bekannten Zielordner spiegeln (ohne Symlink-Konflikte)
+if [ -s /data/app/config.ini ]; then
+    cp /data/app/config.ini /app/config.ini
+    cp /data/app/config.ini /config/config.ini
+    echo "[INFO] config.ini synchronisiert ($(wc -c < /data/app/config.ini) Bytes)."
+else
+    echo "[WARN] Keine gültige config.ini vorhanden."
 fi
 
 # IP des Docker-Hosts ermitteln, damit OrcaSlicer die richtige Adresse anzeigt
